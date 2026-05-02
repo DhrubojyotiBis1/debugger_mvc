@@ -1,7 +1,7 @@
 """
 src/repositories/source_repo.py
 
-Data-access layer for source/sensor configuration records.
+Data-access layer for source/sensor configuration records stored in PostgreSQL.
 """
 
 from typing import Any, Optional
@@ -14,13 +14,13 @@ _db    = Database()
 
 
 class SourceRepository:
-    """Reads source configuration from the relational store."""
+    """Reads source configuration from the relational PostgreSQL store."""
 
     async def get(self, source_id: str, tenant: str) -> Optional[dict[str, Any]]:
         """
         Fetch the configuration record for a source/sensor.
 
-        Returns None if the source does not exist.
+        Returns None if the source does not exist in the sources table.
         """
         logger.debug(
             f"[source_repo] Fetching config — source_id={source_id} tenant={tenant}."

@@ -24,7 +24,9 @@ class TokenRequest(BaseModel):
 @router.post("/token")
 async def issue_token(body: TokenRequest) -> dict:
     """Issue a short-lived JWT for a verified client."""
-    logger.info(f"Token request — client='{body.client_id}' tenant='{body.tenant_id}'.")
+    logger.info(
+        f"Token request — client='{body.client_id}' tenant='{body.tenant_id}'."
+    )
     try:
         token = svc.issue_token(body.client_id, body.client_secret, body.tenant_id)
         logger.info(f"Token issued — client='{body.client_id}'.")

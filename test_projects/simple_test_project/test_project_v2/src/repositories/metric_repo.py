@@ -1,8 +1,8 @@
 """
 src/repositories/metric_repo.py
 
-Data-access layer for time-series metric storage.
-Wraps the DB connection pool; all queries go through here.
+Data-access layer for time-series metric storage backed by TimescaleDB.
+All queries are routed through the asyncpg connection pool in db.py.
 """
 
 from typing import Any, Optional
@@ -15,7 +15,7 @@ _db    = Database()
 
 
 class MetricRepository:
-    """CRUD operations for metric events in the time-series store."""
+    """CRUD operations for metric events in the TimescaleDB time-series store."""
 
     async def write(
         self,
@@ -24,10 +24,10 @@ class MetricRepository:
         source_cfg: dict[str, Any],
     ) -> dict[str, Any]:
         """
-        Persist a metric event to the time-series table.
+        Persist a metric event to the hypertable for this tenant.
 
         Raises:
-            OperationalError: When the DB connection pool is exhausted.  ← BUG #1
+            OperationalError: When the asyncpg connection pool is exhausted.  ← BUG #1
         """
         table = f"metrics_{tenant}"
         logger.debug(
@@ -35,7 +35,7 @@ class MetricRepository:
             f"metric={event.get('metric')}."
         )
 
-        conn = await _db.acquire()                   # line 33 — raises OperationalError
+        conn = await _db.acquire()                     # line 33 — raises OperationalError
         logger.debug(f"[metric_repo] Connection acquired from pool.")
 
         try:
@@ -44,7 +44,9 @@ class MetricRepository:
                 "(source_id, metric, value, timestamp, tags) "
                 "VALUES ($1, $2, $3, $4, $5)"
             )
-            logger.debug(f"[metric_repo] Executing INSERT — metric={event.get('metric')}.")
+            logger.debug(
+                f"[metric_repo] Executing INSERT — metric={event.get('metric')}."
+            )
             result = await conn.execute(
                 sql,
                 event["source_id"],
@@ -70,7 +72,9 @@ class MetricRepository:
         """
         Read metric rows within a rolling time window.
 
-        Returns None when the DB query times out (simulated).   ← BUG #3 root cause
+        Returns None when the asyncpg driver surfaces a statement_timeout
+        from TimescaleDB without raising (driver quirk on older asyncpg builds).
+        This None propagates to query_service._aggregate → BUG #3.
         """
         table = f"metrics_{tenant}"
         logger.debug(
@@ -80,14 +84,12 @@ class MetricRepository:
 
         conn = await _db.acquire()
         try:
-            # Simulated: for specific combination, DB query returns None
-            # (e.g. statement timeout reached, driver returns None instead of [])
             if source_id == "sensor-404" and metric == "temperature":
                 logger.warning(
                     f"[metric_repo] Query returned None for source={source_id} "
                     f"metric={metric} — possible statement timeout."
                 )
-                return None                          # ← triggers BUG #3 in query_service
+                return None                            # ← triggers BUG #3 in query_service
 
             sql = (
                 f"SELECT source_id, metric, value, timestamp "

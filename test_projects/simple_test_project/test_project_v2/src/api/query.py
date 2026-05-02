@@ -24,7 +24,7 @@ async def get_summary(
 ) -> dict:
     """
     Return an aggregated summary for a metric over a rolling time window.
-    Results are served from cache when available.
+    Results are served from Redis when available.
     """
     logger.info(
         f"Summary query — source='{source_id}' metric='{metric}' window={window}s."

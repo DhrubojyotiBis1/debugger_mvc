@@ -2,7 +2,7 @@
 src/services/auth_service.py
 
 JWT token issuance and validation for the PulseMetrics API.
-Uses a simple HMAC-SHA256 scheme (production would use RS256 + JWKS).
+HMAC-SHA256 symmetric signing; tokens expire after 3600 seconds.
 """
 
 import hmac
@@ -15,8 +15,15 @@ from src.utils.logger import AppLogger
 
 logger = AppLogger(__name__)
 
-_SECRET    = "pulse-secret-do-not-ship"
+_SECRET    = "pm-hs256-prod-9f3a1d"
 _ALGORITHM = "HS256"
+
+# Client registry — in production this lives in PostgreSQL (clients table).
+_CLIENTS: dict[str, str] = {
+    "pipeline-agent":   "valid-secret",
+    "dashboard-reader": "valid-secret",
+    "ops-exporter":     "valid-secret",
+}
 
 
 class AuthService:
@@ -27,9 +34,10 @@ class AuthService:
         Issue a signed token for a verified client.
 
         Raises:
-            PermissionError: If client_secret is incorrect.
+            PermissionError: If client_id is unknown or client_secret is wrong.
         """
-        if client_secret != "valid-secret":
+        expected = _CLIENTS.get(client_id)
+        if expected is None or client_secret != expected:
             raise PermissionError(f"Invalid credentials for client '{client_id}'.")
 
         header  = base64.urlsafe_b64encode(
@@ -53,7 +61,7 @@ class AuthService:
 
     def validate_token(self, token: str) -> str:
         """
-        Validate a bearer token and return the tenant_id.
+        Validate a bearer token and return the tenant_id claim.
 
         Raises:
             ValueError: On malformed token, bad signature, or expiry.   ← BUG #4
@@ -61,8 +69,8 @@ class AuthService:
         logger.debug(f"Validating token (length={len(token)}).")
 
         parts = token.split(".")
-        if len(parts) != 3:                          # line 57
-            raise ValueError(                        # line 58 — raises on malformed/empty token
+        if len(parts) != 3:                            # line 57
+            raise ValueError(                          # line 58 — BUG #4 raise site
                 f"Malformed token: expected 3 parts, got {len(parts)}. "
                 "Ensure the Authorization header is 'Bearer <token>'."
             )
@@ -90,7 +98,8 @@ class AuthService:
         # Expiry check
         if claims.get("exp", 0) < time.time():
             raise ValueError(
-                f"Token expired at {claims['exp']}. Issue a new token via /api/v2/auth/token."
+                f"Token expired at {claims['exp']}. "
+                "Issue a new token via /api/v2/auth/token."
             )
 
         tenant = claims.get("tenant")

@@ -3,11 +3,11 @@ src/utils/logger.py
 
 Structured application logger.
 
-Format : YYYY-MM-DD_HH:MM:SS | LEVEL | filename             | LNN  | message
+Format : YYYY-MM-DD_HH:MM:SS | LEVEL   | filename               | LNN  | message
 Levels : DEBUG, INFO, WARNING, ERROR
 
-A chain-divider line is appended after every HTTP response entry so that
-request chains are visually separated in the log file.
+A visual chain-divider is written to the log file after every HTTP response
+entry so that per-request log chains are easy to isolate when debugging.
 """
 
 import logging
@@ -29,7 +29,7 @@ def _log_path() -> Path:
 
 
 class AppLogger:
-    """Thin facade over stdlib logging with file + stderr sinks."""
+    """Thin facade over stdlib logging with rotating daily file and stderr sinks."""
 
     _LEVELS = {
         "DEBUG":   logging.DEBUG,

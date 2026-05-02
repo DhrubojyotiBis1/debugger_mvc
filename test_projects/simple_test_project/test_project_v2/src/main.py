@@ -16,11 +16,13 @@ from src.api.query import router as query_router
 from src.api.auth import router as auth_router
 from src.infrastructure.db import Database
 from src.infrastructure.cache import CacheClient
+from src.infrastructure.telemetry import TelemetryClient
 from src.utils.logger import AppLogger
 
-logger = AppLogger(__name__)
-db     = Database()
-cache  = CacheClient()
+logger    = AppLogger(__name__)
+db        = Database()
+cache     = CacheClient()
+telemetry = TelemetryClient()
 
 
 @asynccontextmanager
@@ -28,11 +30,13 @@ async def lifespan(app: FastAPI):
     logger.info("PulseMetrics starting up — initialising infrastructure.")
     await db.connect()
     await cache.connect()
+    await telemetry.connect()
     logger.info("Infrastructure ready. Accepting requests.")
     yield
     logger.info("PulseMetrics shutting down.")
     await db.disconnect()
     await cache.disconnect()
+    await telemetry.disconnect()
 
 
 app = FastAPI(
@@ -97,6 +101,7 @@ app.include_router(auth_router,   prefix="/api/v2/auth",   tags=["auth"])
 async def health() -> dict:
     return {
         "status": "ok",
-        "db": await db.ping(),
-        "cache": await cache.ping(),
+        "db":        await db.ping(),
+        "cache":     await cache.ping(),
+        "telemetry": await telemetry.ping(),
     }
